@@ -1,0 +1,11 @@
+.gradle/
+build/
+app/build/
+local.properties
+key.properties
+*.jks
+*.keystore
+play-store/screenshots-raw/
+play-store/*.apk
+play-store/*.aab
+play-store/screenshots/
