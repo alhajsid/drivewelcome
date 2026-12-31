@@ -32,6 +32,7 @@ class SetupActivity : BaseActivity() {
     private var carInput: EditText? = null
     private var carPreview: CarView? = null
     private var logoPreview: LogoView? = null
+    private var backBtn: android.widget.Button? = null
 
     companion object {
         private const val NEXT_ID = 4242
@@ -65,14 +66,19 @@ class SetupActivity : BaseActivity() {
 
         val scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength(Ui.dp(this@SetupActivity, 40f))
+            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
         }
-        content = Ui.col(this)
+        content = Ui.col(this).apply {
+            setPadding(0, 0, 0, Ui.dp(this@SetupActivity, 44f))
+        }
         scroll.addView(content)
         outer.addView(scroll)
 
         val nav = Ui.row(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val backBtn = Ui.ghostButton(this, "Back", theme) {
+        backBtn = Ui.ghostButton(this, "Back", theme) {
             if (step > 0) { saveStep(); step--; render() } else finish()
         }
         nav.addView(backBtn)
@@ -112,6 +118,9 @@ class SetupActivity : BaseActivity() {
         }
         findViewById<android.widget.Button>(NEXT_ID)?.text =
             if (step == totalSteps - 1) "Finish" else "Continue"
+        // No Back on the first step — there is nowhere to go back to.
+        backBtn?.visibility = if (step == 0) android.view.View.INVISIBLE
+            else android.view.View.VISIBLE
 
         content.removeAllViews()
         when (step) {
@@ -124,10 +133,10 @@ class SetupActivity : BaseActivity() {
     }
 
     private fun title(s: String, sub: String) {
-        content.addView(Ui.text(this, s, 30f, theme.text, Ui.FONT_LIGHT))
+        content.addView(Ui.text(this, s, 38f, theme.text, Ui.FONT_DISPLAY))
         content.addView(Ui.spacer(this, 0f, 4f))
-        content.addView(Ui.text(this, sub, 15f, theme.subText))
-        content.addView(Ui.spacer(this, 0f, 18f))
+        content.addView(Ui.text(this, sub, 16f, theme.subText))
+        content.addView(Ui.spacer(this, 0f, 12f))
     }
 
     private fun input(hint: String, value: String): EditText = EditText(this).apply {
@@ -144,53 +153,133 @@ class SetupActivity : BaseActivity() {
         layoutParams = LinearLayout.LayoutParams(-1, -2)
     }
 
-    private fun chipRow(items: List<String>, selected: String?, onPick: (String) -> Unit): HorizontalScrollView {
-        val row = Ui.row(this)
-        for (item in items) {
-            val isSel = item == selected
-            val chip = Ui.text(this, item, 14f,
-                if (isSel) 0xFF06121A.toInt() else theme.text,
-                Ui.FONT_MED, Gravity.CENTER).apply {
-                background = Ui.pill(this@SetupActivity,
-                    if (isSel) accent else theme.card, theme.cardStroke)
-                setPadding(Ui.dp(this@SetupActivity, 16f), Ui.dp(this@SetupActivity, 9f),
-                    Ui.dp(this@SetupActivity, 16f), Ui.dp(this@SetupActivity, 9f))
-                layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
-                    marginEnd = Ui.dp(this@SetupActivity, 8f)
+    /** Quiet text suggestions wrapped in rows — never a sliced
+     *  half-word at a scroll edge (v1.3.5 jury). */
+    private fun chipRow(items: List<String>, selected: String?, onPick: (String) -> Unit): LinearLayout {
+        val wrap = Ui.col(this).apply { clipChildren = false; clipToPadding = false }
+        for (chunk in items.chunked(3)) {
+        // v1.4.2 P0: baseline alignment shifted chips up into the
+        // row's clipping top edge (flat-cut top corners).
+        val row = Ui.row(this).apply {
+            gravity = Gravity.TOP; isBaselineAligned = false
+            clipChildren = false; clipToPadding = false
+            setPadding(0, Ui.dp(this@SetupActivity, 2f), 0, 0)
+        }
+        for (item in chunk) {
+            val chip = Ui.chip(this, item, item == selected, accent, theme).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    -2, Ui.dp(this@SetupActivity, 48f)).apply {
+                    marginEnd = Ui.dp(this@SetupActivity, 10f)
+                    bottomMargin = Ui.dp(this@SetupActivity, 10f)
                 }
                 setOnClickListener { onPick(item) }
             }
             row.addView(chip)
         }
-        return HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(row)
+        wrap.addView(row)
         }
+        return wrap
     }
 
     // ---- Steps ----
 
     private fun stepIdentity() {
         title("You and your car", "Your car will greet you by name on every start.")
-        content.addView(Ui.text(this, "YOUR NAME", 12f, accent, Ui.FONT_BOLD, letterSpacing = 0.14f))
-        content.addView(Ui.spacer(this, 0f, 6f))
+        content.addView(Ui.spacer(this, 0f, 2f))
+        // Two columns: fields left, seamless car preview right —
+        // no cavernous full-width fields, no void under the car.
+        val row = Ui.row(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val fields = Ui.col(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        fields.addView(Ui.text(this, "YOUR NAME", 11f, theme.subText, Ui.FONT_MED, letterSpacing = 0.16f))
+        fields.addView(Ui.spacer(this, 0f, 6f))
         nameInput = input("e.g. Alhaj", prefs.ownerName)
-        content.addView(nameInput)
-        content.addView(Ui.spacer(this, 0f, 18f))
-        content.addView(Ui.text(this, "YOUR CAR", 12f, accent, Ui.FONT_BOLD, letterSpacing = 0.14f))
-        content.addView(Ui.spacer(this, 0f, 6f))
+        fields.addView(nameInput)
+        fields.addView(Ui.spacer(this, 0f, 10f))
+        fields.addView(Ui.text(this, "YOUR CAR", 11f, theme.subText, Ui.FONT_MED, letterSpacing = 0.16f))
+        fields.addView(Ui.spacer(this, 0f, 6f))
         carInput = input("Make, model, variant — e.g. Nissan Micra XV", prefs.carName)
-        content.addView(carInput)
-        content.addView(Ui.spacer(this, 0f, 12f))
-        content.addView(chipRow(CAR_PRESETS, prefs.carName) { picked ->
-            carInput?.setText(picked)
-            prefs.carName = picked
-            render()
+        fields.addView(carInput)
+        fields.addView(Ui.spacer(this, 0f, 8f))
+        fields.addView(Ui.text(this, "YOUR CAR'S MAKE — FOR YOUR BRAND WELCOME",
+            11f, theme.subText, Ui.FONT_MED, letterSpacing = 0.16f))
+        fields.addView(Ui.spacer(this, 0f, 8f))
+        // Make selection drives the startup brand greeting
+        // ("Welcome to Hyundai, <name>") — typography + initial
+        // emblem only, no trademark artwork (alhaj 2027-01-01).
+        // Wrapped rows, never a sliced chip at a scroll edge (P0 jury).
+        val makeWrap = Ui.col(this).apply { clipChildren = false; clipToPadding = false }
+        val makeChips = mutableMapOf<String, android.widget.TextView>()
+        fun styleMakeChip(make: String, sel: Boolean) {
+            val chip = makeChips[make] ?: return
+            chip.text = if (sel) "✓  $make" else make
+            chip.setTextColor(if (sel) 0xFF06121A.toInt() else theme.text)
+            chip.typeface = if (sel) Ui.FONT_BOLD else Ui.FONT_MED
+            chip.background = Ui.pill(this@SetupActivity,
+                if (sel) accent else Themes.withAlpha(theme.text, 14),
+                if (sel) accent else Themes.withAlpha(theme.text, 70))
+        }
+        for (chunk in Brands.MAKES.chunked(4)) {
+        val makeRow = Ui.row(this).apply {
+            gravity = Gravity.TOP; isBaselineAligned = false
+            clipChildren = false; clipToPadding = false
+            setPadding(0, Ui.dp(this@SetupActivity, 2f), 0, 0)
+        }
+        for (make in chunk) {
+            val isSel = prefs.carMake.equals(make, ignoreCase = true) ||
+                Brands.detectMake(carInput?.text?.toString() ?: "")
+                    .equals(make, ignoreCase = true)
+            val chipView = Ui.chip(this, make, isSel, accent, theme).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    -2, Ui.dp(this@SetupActivity, 44f)).apply {
+                    marginEnd = Ui.dp(this@SetupActivity, 9f)
+                    bottomMargin = Ui.dp(this@SetupActivity, 7f)
+                }
+                setOnClickListener {
+                    prefs.carMake = make
+                    val model = Brands.modelOf(carInput?.text?.toString() ?: "", prefs.carMake)
+                    val full = listOf(make, model).filter { it.isNotBlank() }
+                        .joinToString(" ")
+                    prefs.carName = full
+                    prefs.carModel = model
+                    if (full.contains("Micra", ignoreCase = true)) {
+                        prefs.bodyStyle = "micra"; prefs.carSource = "library"
+                    }
+                    render()
+                }
+            }
+            makeChips[make] = chipView
+            makeRow.addView(chipView)
+        }
+        makeWrap.addView(makeRow)
+        }
+        // Typing "Nissan Micra XV" selects the Nissan chip live —
+        // the chip row must reflect the typed car (v1.4.0 P1).
+        carInput?.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) {
+                val detected = Brands.detectMake(e?.toString() ?: "")
+                for (make in Brands.MAKES) styleMakeChip(make,
+                    make.equals(detected, ignoreCase = true) ||
+                    (detected.isBlank() &&
+                        prefs.carMake.equals(make, ignoreCase = true)))
+            }
+            override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+            override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
         })
-        content.addView(Ui.spacer(this, 0f, 16f))
-        val preview = carPreviewView()
-        preview.layoutParams = LinearLayout.LayoutParams(-1, Ui.dp(this, 190f))
-        content.addView(preview)
+        fields.addView(makeWrap)
+        fields.addView(Ui.spacer(this, 0f, 6f))
+        fields.addView(Ui.text(this,
+            "Optional — you can change these later in Settings.",
+            13.5f, theme.subText).apply { setLineSpacing(0f, 1.3f) })
+        row.addView(fields)
+        row.addView(Ui.spacer(this, 36f))
+        val preview = carPreviewView().apply {
+            widthFraction = 1f
+            layoutParams = LinearLayout.LayoutParams(0, Ui.dp(this@SetupActivity, 360f), 1.25f)
+        }
+        row.addView(preview)
+        content.addView(row)
     }
 
     private fun carPreviewView(): CarView = CarView(this).apply {
@@ -205,7 +294,7 @@ class SetupActivity : BaseActivity() {
     private fun stepCarLook() {
         title("Your car's look", "Pick a body style and colour — or use a photo of your real car.")
         val preview = carPreviewView()
-        preview.layoutParams = LinearLayout.LayoutParams(-1, Ui.dp(this, 220f))
+        preview.layoutParams = LinearLayout.LayoutParams(-1, Ui.dp(this, 188f))
         content.addView(preview)
         content.addView(Ui.spacer(this, 0f, 8f))
 
@@ -215,11 +304,10 @@ class SetupActivity : BaseActivity() {
             val isSel = prefs.carSource == "library" && prefs.bodyStyle == key
             val cell = Ui.col(this).apply {
                 gravity = Gravity.CENTER
-                background = if (isSel) Ui.pill(this@SetupActivity, Themes.withAlpha(accent, 46), accent)
-                    else Ui.glass(this@SetupActivity, theme, 14f)
+                background = null
                 setPadding(Ui.dp(this@SetupActivity, 6f), Ui.dp(this@SetupActivity, 6f),
                     Ui.dp(this@SetupActivity, 6f), Ui.dp(this@SetupActivity, 6f))
-                layoutParams = LinearLayout.LayoutParams(0, Ui.dp(this@SetupActivity, 84f), 1f).apply {
+                layoutParams = LinearLayout.LayoutParams(0, Ui.dp(this@SetupActivity, 96f), 1f).apply {
                     marginEnd = Ui.dp(this@SetupActivity, 8f)
                 }
                 setOnClickListener {
@@ -234,46 +322,63 @@ class SetupActivity : BaseActivity() {
                 layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
             }
             cell.addView(mini)
-            cell.addView(Ui.text(this, label, 11f, theme.subText, Ui.FONT_MED, Gravity.CENTER))
+            cell.addView(Ui.text(this, label, 12f,
+                if (isSel) theme.text else theme.subText, Ui.FONT_MED, Gravity.CENTER))
+            cell.addView(Ui.spacer(this, 0f, 5f))
+            cell.addView(android.view.View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(Ui.dp(this@SetupActivity, 26f), Ui.dp(this@SetupActivity, 3f))
+                background = Ui.pill(this@SetupActivity,
+                    if (isSel) accent else 0x00000000)
+            })
             styleRow.addView(cell)
         }
         content.addView(styleRow)
-        content.addView(Ui.spacer(this, 0f, 14f))
+        content.addView(Ui.spacer(this, 0f, 10f))
 
         // Colours
-        val colorScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val colorScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = false }
         val colorRow = Ui.row(this)
         for ((color, name) in Themes.CAR_COLORS) {
-            val swatch = android.view.View(this).apply {
-                layoutParams = LinearLayout.LayoutParams(Ui.dp(this@SetupActivity, 46f), Ui.dp(this@SetupActivity, 46f)).apply {
-                    marginEnd = Ui.dp(this@SetupActivity, 10f)
-                }
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.OVAL
-                    setColor(color)
-                    setStroke(Ui.dp(this@SetupActivity, if (prefs.carColor == color) 3f else 1f),
-                        if (prefs.carColor == color) accent else theme.cardStroke)
+            val cell = Ui.col(this).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(Ui.dp(this@SetupActivity, 104f), -2).apply {
+                    marginEnd = Ui.dp(this@SetupActivity, 6f)
                 }
                 contentDescription = name
+                Ui.pressable(this)
                 setOnClickListener {
                     prefs.carColor = color
                     prefs.carSource = "library"
                     render()
                 }
             }
-            colorRow.addView(swatch)
+            cell.addView(PaintChipView(this, color, prefs.carColor == color, theme.text).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    Ui.dp(this@SetupActivity, 46f), Ui.dp(this@SetupActivity, 46f))
+            })
+            cell.addView(Ui.spacer(this, 0f, 5f))
+            cell.addView(Ui.text(this, name, 13f,
+                if (prefs.carColor == color) theme.text else theme.subText,
+                Ui.FONT_MED, Gravity.CENTER))
+            colorRow.addView(cell)
         }
         colorScroll.addView(colorRow)
         content.addView(colorScroll)
-        content.addView(Ui.spacer(this, 0f, 16f))
+        content.addView(Ui.spacer(this, 0f, 10f))
 
         val photoRow = Ui.row(this)
         photoRow.addView(Ui.primaryButton(this, "Upload my car photo (QR)", accent) {
             startActivity(Intent(this, PhotoUploadActivity::class.java))
         })
         photoRow.addView(Ui.spacer(this, 12f))
-        photoRow.addView(Ui.ghostButton(this, "Choose from this device", theme) {
-            pickFile(REQ_PHOTO, "image/*")
+        photoRow.addView(Ui.text(this, "Choose from this device", 15f, accent,
+            Ui.FONT_MED, Gravity.CENTER).apply {
+            setPadding(Ui.dp(this@SetupActivity, 16f), Ui.dp(this@SetupActivity, 14f),
+                Ui.dp(this@SetupActivity, 16f), Ui.dp(this@SetupActivity, 14f))
+            minHeight = Ui.dp(this@SetupActivity, 52f)
+            isClickable = true
+            Ui.pressable(this)
+            setOnClickListener { pickFile(REQ_PHOTO, "image/*") }
         })
         if (prefs.carSource == "photo") {
             photoRow.addView(Ui.spacer(this, 12f))
@@ -281,89 +386,170 @@ class SetupActivity : BaseActivity() {
                 prefs.carSource = "library"; render()
             })
         }
+        photoRow.addView(Ui.spacer(this, 12f))
+        photoRow.addView(Ui.ghostButton(this, "Make your own car render", theme) {
+            startActivity(Intent(this, RenderPromptActivity::class.java))
+        })
+        photoRow.addView(android.view.View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+        })
+        photoRow.addView(Ui.text(this, "Your photo stays on this device.",
+            13.5f, theme.subText))
         content.addView(photoRow)
     }
 
     private fun stepLogo() {
         title("Startup logo", "Shown on the welcome screen every time you start the car.")
         val row = Ui.row(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        // Balanced mini welcome context: logo + greeting + car composed
+        // as on the splash — no giant floating initials in a void.
+        val preview = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(Ui.dp(this@SetupActivity, 520f),
+                Ui.dp(this@SetupActivity, 404f))
+        }
+        preview.addView(carPreviewView().apply {
+            widthFraction = 0.94f
+        }, FrameLayout.LayoutParams(-1, Ui.dp(this@SetupActivity, 250f),
+            Gravity.BOTTOM))
+        val overlay = Ui.col(this).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            setPadding(0, Ui.dp(this@SetupActivity, 6f), 0, 0)
+        }
         logoPreview = LogoView(this).apply {
             style = prefs.logoStyle
             initials = initials()
             accent = this@SetupActivity.accent
             photo = if (prefs.logoStyle == "photo") Photos.loadLogo(this@SetupActivity) else null
-            layoutParams = LinearLayout.LayoutParams(Ui.dp(this@SetupActivity, 170f), Ui.dp(this@SetupActivity, 170f))
+            layoutParams = LinearLayout.LayoutParams(
+                Ui.dp(this@SetupActivity, 104f), Ui.dp(this@SetupActivity, 104f))
         }
-        row.addView(logoPreview)
-        row.addView(Ui.spacer(this, 24f))
+        overlay.addView(logoPreview)
+        overlay.addView(Ui.spacer(this, 0f, 10f))
+        overlay.addView(Ui.text(this, Greeting.greetingLine(prefs.ownerName),
+            21f, theme.text, Ui.FONT_LIGHT, Gravity.CENTER))
+        overlay.addView(Ui.text(this, prefs.carName.ifBlank { "Your car" }.uppercase(),
+            11f, accent, Ui.FONT_MED, Gravity.CENTER, letterSpacing = 0.20f))
+        preview.addView(overlay, FrameLayout.LayoutParams(-1, -2))
+        row.addView(preview)
+        row.addView(Ui.spacer(this, 30f))
         val options = Ui.col(this).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-        val grid = Ui.row(this)
-        for ((key, label) in LogoView.STYLES) {
-            val isSel = prefs.logoStyle == key
-            val cell = Ui.col(this).apply {
-                gravity = Gravity.CENTER
-                background = if (isSel) Ui.pill(this@SetupActivity, Themes.withAlpha(accent, 46), accent)
-                    else Ui.glass(this@SetupActivity, theme, 14f)
-                setPadding(Ui.dp(this@SetupActivity, 4f), Ui.dp(this@SetupActivity, 8f),
-                    Ui.dp(this@SetupActivity, 4f), Ui.dp(this@SetupActivity, 8f))
-                layoutParams = LinearLayout.LayoutParams(0, Ui.dp(this@SetupActivity, 96f), 1f).apply {
-                    marginEnd = Ui.dp(this@SetupActivity, 8f)
-                }
-                setOnClickListener {
-                    prefs.logoStyle = key
-                    if (key == "photo" && Photos.loadLogo(this@SetupActivity) == null) {
-                        pickFile(REQ_LOGO, "image/*")
+        // Uniform tiles: two rows (4 + 3), identical size/logo/label
+        // geometry for every emblem (v1.3.4 jury).
+        val grid = Ui.col(this)
+        LogoView.STYLES.chunked(4).forEach { chunk ->
+            val gridRow = Ui.row(this)
+            for ((key, label) in chunk) {
+                val isSel = prefs.logoStyle == key
+                val cell = Ui.col(this).apply {
+                    gravity = Gravity.CENTER
+                    background = null
+                    setPadding(Ui.dp(this@SetupActivity, 4f), Ui.dp(this@SetupActivity, 10f),
+                        Ui.dp(this@SetupActivity, 4f), Ui.dp(this@SetupActivity, 8f))
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, Ui.dp(this@SetupActivity, 118f), 1f).apply {
+                        marginEnd = Ui.dp(this@SetupActivity, 10f)
+                        bottomMargin = Ui.dp(this@SetupActivity, 10f)
                     }
-                    render()
+                    setOnClickListener {
+                        prefs.logoStyle = key
+                        if (key == "photo" && Photos.loadLogo(this@SetupActivity) == null) {
+                            pickFile(REQ_LOGO, "image/*")
+                        }
+                        render()
+                    }
                 }
+                val mini = LogoView(this).apply {
+                    style = key; initials = initials(); accent = this@SetupActivity.accent
+                    photo = if (key == "photo") Photos.loadLogo(this@SetupActivity) else null
+                    layoutParams = LinearLayout.LayoutParams(
+                        Ui.dp(this@SetupActivity, 64f), Ui.dp(this@SetupActivity, 64f))
+                }
+                cell.addView(mini)
+                cell.addView(Ui.spacer(this, 0f, 6f))
+                cell.addView(Ui.text(this, label, 12.5f,
+                    if (isSel) theme.text else theme.subText,
+                    Ui.FONT_MED, Gravity.CENTER))
+                cell.addView(Ui.spacer(this, 0f, 6f))
+                cell.addView(android.view.View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(Ui.dp(this@SetupActivity, 28f), Ui.dp(this@SetupActivity, 3f))
+                    background = Ui.pill(this@SetupActivity,
+                        if (isSel) accent else 0x00000000)
+                })
+                gridRow.addView(cell)
             }
-            val mini = LogoView(this).apply {
-                style = key; initials = initials(); accent = this@SetupActivity.accent
-                photo = if (key == "photo") Photos.loadLogo(this@SetupActivity) else null
-                layoutParams = LinearLayout.LayoutParams(Ui.dp(this@SetupActivity, 52f), Ui.dp(this@SetupActivity, 52f))
+            // Pad short row so tiles stay the same width as row one.
+            repeat(4 - chunk.size) {
+                gridRow.addView(android.view.View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply {
+                        marginEnd = Ui.dp(this@SetupActivity, 10f)
+                    }
+                })
             }
-            cell.addView(mini)
-            cell.addView(Ui.text(this, label, 11f, theme.subText, Ui.FONT_MED, Gravity.CENTER))
-            grid.addView(cell)
+            grid.addView(gridRow)
         }
         options.addView(grid)
-        options.addView(Ui.spacer(this, 0f, 14f))
+        options.addView(Ui.spacer(this, 0f, 18f))
         options.addView(Ui.ghostButton(this, "Upload my own logo image", theme) {
             pickFile(REQ_LOGO, "image/*")
         })
+        options.addView(Ui.spacer(this, 0f, 14f))
+        options.addView(Ui.text(this,
+            "Your logo appears above your name on the welcome screen.",
+            14.5f, theme.subText))
         row.addView(options)
         content.addView(row)
     }
 
     private fun stepGreeting() {
         title("Welcome greeting", "Every start: your logo, your name, your car — with voice.")
-        val previewCard = card()
-        val previewRow = Ui.row(this)
-        val logo = LogoView(this).apply {
+        // Live greeting preview: your car, logo and name composed as
+        // they will appear on start.
+        val previewCard = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, Ui.dp(this@SetupActivity, 168f))
+        }
+        // Car shifted right and shrunk; greeting text sits clear of
+        // the nose/wheel on the left, like the splash composition.
+        previewCard.addView(carPreviewView().apply {
+            widthFraction = 0.66f; offsetXFraction = 0.17f
+        }, FrameLayout.LayoutParams(-1, -1))
+        val overlay = Ui.col(this).apply {
+            gravity = Gravity.BOTTOM
+            layoutParams = FrameLayout.LayoutParams(
+                Ui.dp(this@SetupActivity, 470f), -1)
+            setPadding(Ui.dp(this@SetupActivity, 8f), 0, 0,
+                Ui.dp(this@SetupActivity, 22f))
+        }
+        overlay.addView(LogoView(this).apply {
             style = prefs.logoStyle; initials = initials(); accent = this@SetupActivity.accent
             photo = if (prefs.logoStyle == "photo") Photos.loadLogo(this@SetupActivity) else null
-            layoutParams = LinearLayout.LayoutParams(Ui.dp(this@SetupActivity, 64f), Ui.dp(this@SetupActivity, 64f))
-        }
-        previewRow.addView(logo)
-        previewRow.addView(Ui.spacer(this, 16f))
-        val texts = Ui.col(this)
-        texts.addView(Ui.text(this, Greeting.greetingLine(prefs.ownerName), 24f, theme.text, Ui.FONT_LIGHT))
-        texts.addView(Ui.text(this, prefs.carName.ifBlank { "Your car" }, 13f, accent,
-            Ui.FONT_MED, letterSpacing = 0.16f))
-        previewRow.addView(texts)
-        previewCard.addView(previewRow)
+            layoutParams = LinearLayout.LayoutParams(
+                Ui.dp(this@SetupActivity, 54f), Ui.dp(this@SetupActivity, 54f))
+        })
+        overlay.addView(Ui.spacer(this, 0f, 8f))
+        overlay.addView(Ui.text(this, Greeting.greetingLine(prefs.ownerName),
+            34f, theme.text, Ui.FONT_LIGHT))
+        overlay.addView(Ui.text(this, prefs.carName.ifBlank { "Your car" }.uppercase(),
+            12.5f, accent, Ui.FONT_MED, letterSpacing = 0.20f))
+        previewCard.addView(overlay)
         content.addView(previewCard)
-        content.addView(Ui.spacer(this, 0f, 16f))
-
-        content.addView(toggleRow("Welcome screen on start", prefs.greetingEnabled) {
+        content.addView(Ui.spacer(this, 0f, 10f))
+        // One connected panel: toggles + sound + preview (v1.3.6).
+        val greetPanel = Ui.col(this).apply {
+            background = Ui.glass(this@SetupActivity, theme, 20f)
+            setPadding(Ui.dp(this@SetupActivity, 20f), Ui.dp(this@SetupActivity, 4f),
+                Ui.dp(this@SetupActivity, 20f), Ui.dp(this@SetupActivity, 14f))
+        }
+        greetPanel.addView(toggleRow("Welcome screen on start", prefs.greetingEnabled,
+            "Your logo, name and car greet you every time the screen wakes.") {
             prefs.greetingEnabled = it; render()
         })
-        content.addView(toggleRow("Voice greeting (speaks your name)", prefs.voiceGreeting) {
+        greetPanel.addView(toggleRow("Voice greeting (speaks your name)", prefs.voiceGreeting,
+            "A short spoken welcome, using your car's speakers.") {
             prefs.voiceGreeting = it; render()
         })
-        content.addView(Ui.spacer(this, 0f, 10f))
+        greetPanel.addView(Ui.spacer(this, 0f, 8f))
 
-        val soundRow = Ui.row(this)
+        val soundRow = Ui.row(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val soundLabel = prefs.welcomeSoundName
         soundRow.addView(Ui.ghostButton(this,
             if (soundLabel != null) "Welcome sound: $soundLabel" else "Set custom welcome sound", theme) {
@@ -375,43 +561,77 @@ class SetupActivity : BaseActivity() {
                 prefs.welcomeSoundUri = null; prefs.welcomeSoundName = null; render()
             })
         }
-        content.addView(soundRow)
-        content.addView(Ui.spacer(this, 0f, 14f))
-        content.addView(Ui.primaryButton(this, "Preview greeting", accent) {
+        soundRow.addView(Ui.spacer(this, 12f))
+        soundRow.addView(Ui.primaryButton(this, "Preview greeting", accent) {
             val g = Greeter(this)
             if (prefs.welcomeSoundUri != null) g.playCustomSound(prefs.welcomeSoundUri)
             else if (prefs.voiceGreeting) g.speak(Greeting.spokenLine(prefs.ownerName, prefs.carName))
             toast(Greeting.greetingLine(prefs.ownerName))
         })
+        greetPanel.addView(soundRow)
+        content.addView(greetPanel)
     }
 
-    fun toggleRow(label: String, value: Boolean, onChange: (Boolean) -> Unit): LinearLayout {
+    fun toggleRow(label: String, value: Boolean, desc: String? = null,
+                  onChange: (Boolean) -> Unit): LinearLayout {
+        // Hairline row on the background — no card stack (v1.3.3).
+        val wrap = Ui.col(this)
         val row = Ui.row(this).apply {
-            background = Ui.glass(this@SetupActivity, theme, 14f)
-            setPadding(Ui.dp(this@SetupActivity, 18f), Ui.dp(this@SetupActivity, 12f),
-                Ui.dp(this@SetupActivity, 18f), Ui.dp(this@SetupActivity, 12f))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                bottomMargin = Ui.dp(this@SetupActivity, 10f)
-            }
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(Ui.dp(this@SetupActivity, 2f), Ui.dp(this@SetupActivity, 10f),
+                Ui.dp(this@SetupActivity, 2f), Ui.dp(this@SetupActivity, 10f))
         }
-        row.addView(Ui.text(this, label, 16f, theme.text, Ui.FONT_MED).apply {
+        val texts = Ui.col(this).apply {
+            // Label takes the width, toggle right-aligns (jury).
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-        })
-        val toggle = Ui.text(this, if (value) "ON" else "OFF", 13f,
-            if (value) 0xFF06121A.toInt() else theme.subText, Ui.FONT_BOLD, Gravity.CENTER).apply {
-            background = Ui.pill(this@SetupActivity, if (value) accent else theme.card, theme.cardStroke)
-            setPadding(Ui.dp(this@SetupActivity, 18f), Ui.dp(this@SetupActivity, 8f),
-                Ui.dp(this@SetupActivity, 18f), Ui.dp(this@SetupActivity, 8f))
-            setOnClickListener { onChange(!value) }
         }
-        row.addView(toggle)
-        return row
+        texts.addView(Ui.text(this, label, 17f, theme.text, Ui.FONT_MED))
+        if (desc != null) {
+            texts.addView(Ui.spacer(this, 0f, 3f))
+            texts.addView(Ui.text(this, desc, 14f, theme.subText))
+        }
+        row.addView(texts)
+        row.addView(Ui.spacer(this, 28f))
+        row.addView(Ui.switchView(this, theme, accent, value) { onChange(it) })
+        wrap.addView(row)
+        wrap.addView(hairline())
+        return wrap
+    }
+
+    private fun hairline(): android.view.View = android.view.View(this).apply {
+        layoutParams = LinearLayout.LayoutParams(-1, 1)
+        setBackgroundColor(Themes.withAlpha(theme.text, 26))
     }
 
     private fun stepPermissions() {
         title("Almost done", "Allow these so everything works on your car screen. All optional, all on-device.")
+        // Hero rhythm (v1.3.8): logo + readiness line + hairline,
+        // so the list reads as a composed final step, not a void.
+        val hero = Ui.row(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(Ui.dp(this@SetupActivity, 4f), Ui.dp(this@SetupActivity, 2f),
+                Ui.dp(this@SetupActivity, 4f), Ui.dp(this@SetupActivity, 10f))
+        }
+        hero.addView(LogoView(this).apply {
+            style = prefs.logoStyle; initials = initials()
+            accent = this@SetupActivity.accent
+            photo = if (prefs.logoStyle == "photo") Photos.loadLogo(this@SetupActivity) else null
+            layoutParams = LinearLayout.LayoutParams(
+                Ui.dp(this@SetupActivity, 58f), Ui.dp(this@SetupActivity, 58f))
+        })
+        hero.addView(Ui.spacer(this, 16f))
+        val heroTexts = Ui.col(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        heroTexts.addView(Ui.text(this, Greeting.greetingLine(prefs.ownerName),
+            24f, theme.text, Ui.FONT_LIGHT))
+        heroTexts.addView(Ui.text(this,
+            prefs.carName.ifBlank { "Your car" } + "  ·  ready when you are",
+            14f, theme.subText))
+        hero.addView(heroTexts)
+        content.addView(hero)
+        content.addView(hairline())
         content.addView(permissionRow(
-            "Bluetooth (OBD gauges)",
+            "Bluetooth (OBD cluster)",
             "Connects to your ELM327 adapter for speed, RPM and engine data.",
             hasBluetoothPermission()) { requestBluetooth() })
         content.addView(permissionRow(
@@ -435,28 +655,73 @@ class SetupActivity : BaseActivity() {
             "Make DriveWelcome the home screen",
             "So the welcome screen appears on every start.",
             isDefaultHome()) { requestHomeRole() })
+        content.addView(Ui.spacer(this, 0f, 12f))
+        content.addView(Ui.text(this,
+            "Everything here is optional and can be changed later in Settings. " +
+            "Nothing leaves this device.",
+            14.5f, theme.subText))
     }
 
     private fun permissionRow(title: String, desc: String, granted: Boolean,
                               onAllow: () -> Unit): LinearLayout {
+        val wrap = Ui.col(this)
         val row = Ui.row(this).apply {
-            background = Ui.glass(this@SetupActivity, theme, 14f)
-            setPadding(Ui.dp(this@SetupActivity, 18f), Ui.dp(this@SetupActivity, 12f),
-                Ui.dp(this@SetupActivity, 18f), Ui.dp(this@SetupActivity, 12f))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                bottomMargin = Ui.dp(this@SetupActivity, 10f)
-            }
+            setPadding(Ui.dp(this@SetupActivity, 4f), Ui.dp(this@SetupActivity, 8f),
+                Ui.dp(this@SetupActivity, 4f), Ui.dp(this@SetupActivity, 8f))
         }
+        val iconName = when {
+            title.startsWith("Bluetooth") -> "bluetooth"
+            title.startsWith("Location") -> "navigate"
+            title.startsWith("Music") -> "music"
+            title.startsWith("Now playing") -> "play"
+            else -> "home"
+        }
+        if (title.startsWith("Make DriveWelcome")) {
+            // Home-screen row carries the app's own logo mark, in style
+            row.addView(LogoView(this).apply {
+                style = prefs.logoStyle; initials = initials()
+                accent = this@SetupActivity.accent
+                layoutParams = LinearLayout.LayoutParams(
+                    Ui.dp(this@SetupActivity, 34f), Ui.dp(this@SetupActivity, 34f))
+            })
+        } else {
+            row.addView(IconView(this).apply {
+                icon = iconName; tint = theme.subText
+                layoutParams = LinearLayout.LayoutParams(Ui.dp(this@SetupActivity, 30f), Ui.dp(this@SetupActivity, 30f))
+            })
+        }
+        row.addView(Ui.spacer(this, 16f))
         val texts = Ui.col(this).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-        texts.addView(Ui.text(this, title, 16f, theme.text, Ui.FONT_MED))
-        texts.addView(Ui.text(this, desc, 13f, theme.subText))
+        texts.addView(Ui.text(this, title, 17f, theme.text, Ui.FONT_MED))
+        texts.addView(Ui.text(this, desc, 14f, theme.subText))
         row.addView(texts)
         if (granted) {
-            row.addView(Ui.text(this, "✓ Allowed", 14f, accent, Ui.FONT_BOLD))
+            row.addView(IconView(this).apply {
+                icon = "check"; tint = accent
+                layoutParams = LinearLayout.LayoutParams(
+                    Ui.dp(this@SetupActivity, 22f), Ui.dp(this@SetupActivity, 22f))
+            })
+            row.addView(Ui.spacer(this, 6f))
+            row.addView(Ui.text(this, "Allowed", 14.5f, accent, Ui.FONT_BOLD))
         } else {
-            row.addView(Ui.primaryButton(this, "Allow", accent, onAllow))
+            // Quiet outline Allow — five heavy filled buttons read
+            // as pressure, not choice (v1.3.6 jury).
+            // Quieter permissions (v1.3.7): plain accent text action,
+            // no pill pressure.
+            row.addView(Ui.text(this, "Allow", 15f, accent, Ui.FONT_MED,
+                Gravity.CENTER).apply {
+                minHeight = Ui.dp(this@SetupActivity, 48f)
+                minWidth = Ui.dp(this@SetupActivity, 88f)
+                setPadding(Ui.dp(this@SetupActivity, 16f), Ui.dp(this@SetupActivity, 13f),
+                    Ui.dp(this@SetupActivity, 16f), Ui.dp(this@SetupActivity, 13f))
+                isClickable = true
+                Ui.pressable(this)
+                setOnClickListener { onAllow() }
+            })
         }
-        return row
+        wrap.addView(row)
+        wrap.addView(hairline())
+        return wrap
     }
 
     private fun hasBluetoothPermission(): Boolean =
@@ -511,7 +776,11 @@ class SetupActivity : BaseActivity() {
     private fun saveStep() {
         if (step == 0) {
             nameInput?.text?.toString()?.let { prefs.ownerName = it }
-            carInput?.text?.toString()?.let { prefs.carName = it }
+            carInput?.text?.toString()?.let {
+                prefs.carName = it
+                if (prefs.carMake.isBlank()) prefs.carMake = Brands.detectMake(it)
+                prefs.carModel = Brands.modelOf(it, prefs.carMake)
+            }
         }
     }
 

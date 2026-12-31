@@ -26,9 +26,31 @@ class Prefs(context: Context) {
         get() = str("carName", "") ?: ""
         set(v) = putStr("carName", v.trim())
 
-    /** Body style key: sedan, hatch, suv, coupe, pickup, wagon */
+    /** Brand-aware startup: make/model/variant drive the greeting. */
+    var carMake: String
+        get() = str("carMake", "")?.ifBlank { Brands.detectMake(carName) } ?: ""
+        set(v) = putStr("carMake", v.trim())
+
+    var carModel: String
+        get() = str("carModel", "")?.ifBlank { Brands.modelOf(carName, carMake) } ?: ""
+        set(v) = putStr("carModel", v.trim())
+
+    var carVariant: String
+        get() = str("carVariant", "") ?: ""
+        set(v) = putStr("carVariant", v.trim())
+
+    /** Uploaded render crop-fit adjustment (make-your-own-render). */
+    var photoZoom: Float
+        get() = sp.getFloat("photoZoom", 1f).coerceIn(0.7f, 1.4f)
+        set(v) = sp.edit().putFloat("photoZoom", v.coerceIn(0.7f, 1.4f)).apply()
+
+    var photoOffsetY: Float
+        get() = sp.getFloat("photoOffsetY", 0f).coerceIn(-0.18f, 0.18f)
+        set(v) = sp.edit().putFloat("photoOffsetY", v.coerceIn(-0.18f, 0.18f)).apply()
+
+    /** Body style key: micra, sedan, hatch, suv, coupe, pickup, wagon */
     var bodyStyle: String
-        get() = str("bodyStyle", "sedan") ?: "sedan"
+        get() = str("bodyStyle", "micra") ?: "micra"
         set(v) = putStr("bodyStyle", v)
 
     var carColor: Int
@@ -78,7 +100,16 @@ class Prefs(context: Context) {
         set(v) = putStr("themeVariant", v)
 
     var accentColor: Int
-        get() = sp.getInt("accentColor", 0xFF22D3EE.toInt())
+        // Older accent values map to the full-saturation v1.3.5 set.
+        get() = when (val v = sp.getInt("accentColor", 0xFF22B8CF.toInt())) {
+            0xFF22D3EE.toInt(), 0xFF5E93A3.toInt() -> 0xFF22B8CF.toInt()
+            0xFF5B8DEF.toInt(), 0xFF64799C.toInt() -> 0xFF4F7FE0.toInt()
+            0xFF9B8CF2.toInt(), 0xFF857CA6.toInt() -> 0xFF8B6FE8.toInt()
+            0xFFE08BB0.toInt(), 0xFFA87A8C.toInt() -> 0xFFE06C9F.toInt()
+            0xFFF0B35E.toInt(), 0xFFAE8A5C.toInt() -> 0xFFF0A832.toInt()
+            0xFF5FD3A5.toInt(), 0xFF639C82.toInt() -> 0xFF2FBF8F.toInt()
+            else -> v
+        }
         set(v) = sp.edit().putInt("accentColor", v).apply()
 
     /** Whole-home display scale, percent 80..130. */
@@ -140,6 +171,17 @@ class Prefs(context: Context) {
     var carplayPackage: String?
         get() = str("carplayPackage")
         set(v) = putStr("carplayPackage", v)
+
+    /** Assigned opening activity per mode ("pkg/class"), for
+     *  single-app projection receivers (e.g. ApplePlay) where one
+     *  package handles both CarPlay and Android Auto. */
+    var aaComponent: String?
+        get() = str("aaComponent")
+        set(v) = putStr("aaComponent", v)
+
+    var carplayComponent: String?
+        get() = str("carplayComponent")
+        set(v) = putStr("carplayComponent", v)
 
     fun forgetAdapter() {
         sp.edit().remove("adapterMac").remove("adapterName").apply()

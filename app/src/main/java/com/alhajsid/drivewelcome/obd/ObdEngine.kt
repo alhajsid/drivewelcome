@@ -158,8 +158,9 @@ data class ObdData(
  * Lifecycle: a visible screen calls [resume]; home onStop calls [pause]
  * (polling + demo stop immediately, zero background CPU, no foreground
  * service, no wakelock). Every resume and every external wake event
- * (SCREEN_ON / USER_PRESENT / Bluetooth ACL — registered by MainActivity
- * while home is visible) is forwarded to the connection manager as a
+ * (SCREEN_ON / USER_PRESENT / Bluetooth ACL / BT-on — registered
+ * app-wide by DriveWelcomeApp in Greeting.kt) is forwarded to the
+ * connection manager as a
  * potential wake-from-sleep, which probe-validates the socket and
  * reconnects automatically if it went stale in sleep.
  */

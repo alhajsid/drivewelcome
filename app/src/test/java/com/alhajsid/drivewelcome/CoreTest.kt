@@ -51,8 +51,11 @@ class CoreTest {
     @Test fun threeDistinctThemes() {
         assertEquals(3, Themes.ALL.size)
         assertEquals(3, Themes.ALL.map { it.key }.toSet().size)
-        assertTrue(Themes.STUDIO.dark.not())
-        assertTrue(Themes.AURORA.dark && Themes.SPORT.dark)
+        // v1.3.6: Studio is graphite dark (intact photo, no keying);
+        // themes stay distinct by background/label/layout.
+        assertTrue(Themes.ALL.all { it.dark })
+        assertEquals(3, Themes.ALL.map { it.bgTop }.toSet().size)
+        assertEquals(3, Themes.ALL.map { it.label }.toSet().size)
     }
 
     @Test fun shadeLightensAndDarkens() {
@@ -144,10 +147,12 @@ class CoreTest {
     }
 
     // ---- Car library / logo catalogues ----
-    @Test fun carLibraryHasSixStyles() {
-        assertEquals(6, CarView.STYLES.size)
+    @Test fun carLibraryHasSevenStyles() {
+        assertEquals(7, CarView.STYLES.size)
         assertTrue(CarView.STYLES.map { it.first }.containsAll(
-            listOf("sedan", "hatch", "suv", "coupe", "pickup", "wagon")))
+            listOf("micra", "sedan", "hatch", "suv", "coupe", "pickup", "wagon")))
+        // Micra is the default/first style (owner's car).
+        assertEquals("micra", CarView.STYLES.first().first)
     }
 
     @Test fun logoStylesIncludeUploadAndNone() {

@@ -48,6 +48,47 @@ leave your device.
 - **HOME launcher** — set it as the default home screen; designed for
   landscape 7–10" head units, Android 8.0+.
 
+## Make your own car render
+
+DriveWelcome cannot bundle every car, so it helps you generate an exact
+studio render of *your* car for free: in Setup or Settings → Car look,
+tap **Make your own car render**, check make/model/variant/colour, copy
+the generated prompt, paste it into Gemini or any AI image tool,
+download the image, then upload it back by QR or file and adjust
+crop-fit. The prompt template (framing matches the app's car plate
+mask exactly):
+
+```text
+Photorealistic studio render of a <make> <model> <variant> in <colour>,
+exact factory design, wheels, lights and proportions for that model
+and variant.
+
+Composition (follow exactly):
+- 16:9 landscape image, 1920x1080 or larger
+- Pure side profile, car facing LEFT, camera at door-handle height,
+  no perspective angle, no three-quarter view
+- Car centred horizontally, occupying about 78% of the image width
+- Roofline at about 26% of image height, tyre contact patch at
+  about 80% of image height, generous dark space above and below
+- Whole car inside the frame, nothing cropped at nose or tail
+
+Studio and light:
+- Near-black background (#05070A), seamless studio backdrop
+- Dark reflective floor with a soft mirror reflection of the car
+- One soft key light from above, gentle rim light along the roof
+- Very subtle teal glow at the floor horizon behind the car
+- Clean premium automotive advertising look, sharp details
+
+Do not include: any text, letters, numbers, logo, badge close-up,
+watermark, number plate, people, other cars, buildings, trees,
+road, sky, or daytime scenery. No cartoon or illustration style.
+```
+
+Brand welcome: pick your car's make in Setup/Settings and startup
+greets you by brand — "Welcome to Hyundai, <your name>" — with a
+typographic emblem (no bundled trademark logo artwork; you can upload
+your own logo image instead).
+
 ## Privacy
 
 No ads. No analytics. No account. No tracking.

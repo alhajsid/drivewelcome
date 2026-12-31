@@ -98,7 +98,7 @@ object Apps {
     // ---- Projection (Android Auto / CarPlay receiver) detection ----
 
     private val AA_HINTS = listOf(
-        "androidauto", "android.auto", "carplay", "autolink", "zlink", "tlink",
+        "androidauto", "android auto", "android.auto", "gearhead", "carplay", "autolink", "zlink", "tlink",
         "easyconnect", "phone link", "phonelink", "carlink", "autokit",
         "headunit", "head unit", "carbit", "speedplay", "carletter",
     )
@@ -123,9 +123,53 @@ object Apps {
      * Resolve the Android Auto / CarPlay shortcut target:
      * user-picked package if still installed, else best auto-detected.
      */
+    /** Single-app receivers handling BOTH CarPlay and Android Auto
+     *  with an in-app toggle (alhaj's head unit: ApplePlay,
+     *  com.imotor.phoneconnect — opens CarPlay directly). */
+    val SINGLE_APP_PROJECTION = listOf(
+        "com.imotor.phoneconnect",
+        "com.carlinkit.carplay",
+        "com.autokit.carplay",
+        "cn.manstep.phonemirrorBox",
+    )
+
+    /** Verified iMotor activities (alhaj's head unit, 2027-01-01):
+     *  CarPlay -> .Carplay, Android Auto -> .AndroidAuto. */
+    fun defaultComponent(ctx: Context, pkg: String?, carplay: Boolean): String? {
+        if (pkg != "com.imotor.phoneconnect" || !isInstalled(ctx, pkg)) return null
+        val cls = if (carplay) "com.imotor.phoneconnect.Carplay"
+            else "com.imotor.phoneconnect.AndroidAuto"
+        val exists = exportedActivities(ctx, pkg).any { it.second == cls }
+        return if (exists) "$pkg/$cls" else null
+    }
+
+    /** iMotor family apps that may ship on the same head unit. */
+    val IMOTOR_FAMILY = mapOf(
+        "music" to "com.imotor.music",
+        "fm" to "com.imotor.fmam",
+        "contacts" to "com.imotor.contacts",
+    )
+
+    fun imotorDockDefaults(ctx: Context): Map<String, String> =
+        IMOTOR_FAMILY.filterValues { isInstalled(ctx, it) }
+
+    fun isSingleAppProjection(ctx: Context, pkg: String?): Boolean {
+        if (pkg.isNullOrBlank()) return false
+        if (pkg in SINGLE_APP_PROJECTION) return true
+        val label = (labelOf(ctx, pkg) ?: "").lowercase()
+        val hay = (pkg + " " + label).lowercase()
+        return hay.contains("phoneconnect") ||
+            (hay.contains("carplay") && hay.contains("android auto"))
+    }
+
     fun projectionTarget(ctx: Context, prefs: Prefs, carplay: Boolean): String? {
         val picked = if (carplay) prefs.carplayPackage else prefs.aaPackage
         if (isInstalled(ctx, picked)) return picked
+        // Other mode picked a single-app receiver? It serves both.
+        val other = if (carplay) prefs.aaPackage else prefs.carplayPackage
+        if (isInstalled(ctx, other) && isSingleAppProjection(ctx, other)) return other
+        // Auto-detect known single-app receivers for both modes.
+        SINGLE_APP_PROJECTION.firstOrNull { isInstalled(ctx, it) }?.let { return it }
         val candidates = projectionCandidates(ctx)
         val match = if (carplay) {
             candidates.firstOrNull { (it.pkg + it.label).lowercase().contains("carplay") }
@@ -135,6 +179,38 @@ object Apps {
                 ?: candidates.firstOrNull()
         }
         return match?.pkg
+    }
+
+    /** Exported activities of a package (advanced picker). */
+    fun exportedActivities(ctx: Context, pkg: String): List<Pair<String, String>> {
+        return try {
+            @Suppress("DEPRECATION")
+            val info = ctx.packageManager.getPackageInfo(
+                pkg, PackageManager.GET_ACTIVITIES)
+            (info.activities ?: emptyArray())
+                .filter { it.exported }
+                .map { ai ->
+                    val label = try {
+                        ai.loadLabel(ctx.packageManager).toString()
+                    } catch (_: Exception) { ai.name.substringAfterLast('.') }
+                    label to ai.name
+                }
+                .sortedBy { it.first.lowercase() }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    /** Launch an assigned component ("pkg/class"). No blind extras:
+     *  we only start the exact activity the user tested/assigned. */
+    fun launchComponent(ctx: Context, component: String?): Boolean {
+        if (component.isNullOrBlank()) return false
+        val cn = ComponentName.unflattenFromString(component) ?: return false
+        return try {
+            ctx.startActivity(Intent(Intent.ACTION_MAIN).apply {
+                this.component = cn
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+            true
+        } catch (_: Exception) { false }
     }
 
     /** Navigation apps (for full-screen nav shortcut fallback ranking). */

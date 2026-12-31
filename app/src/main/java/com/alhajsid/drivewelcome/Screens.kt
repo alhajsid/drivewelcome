@@ -23,13 +23,18 @@ abstract class BaseActivity : Activity() {
     override fun attachBaseContext(newBase: Context) {
         val scale = Prefs(newBase).uiScalePercent / 100f
         if (scale == 1f) {
+            Ui.typeFloorSp = DwTokens.TYPE_MIN_SP
             super.attachBaseContext(newBase)
             return
         }
         val config = Configuration(newBase.resources.configuration)
         val metrics = newBase.resources.displayMetrics
         config.densityDpi = (metrics.densityDpi * scale).toInt().coerceAtLeast(72)
-        config.fontScale = config.fontScale * scale
+        // Do NOT also scale fontScale: sp already follows density, so
+        // scaling both made type scale with the square (illegible at
+        // 80%, overflowing at 130%). One factor, everything together.
+        Ui.typeFloorSp = if (scale < 1f) DwTokens.TYPE_MIN_SP / scale
+            else DwTokens.TYPE_MIN_SP
         super.attachBaseContext(newBase.createConfigurationContext(config))
     }
 
@@ -56,21 +61,21 @@ abstract class BaseActivity : Activity() {
     protected fun scaffold(title: String, subtitle: String? = null): Pair<FrameLayout, LinearLayout> {
         val root = rootLayout()
         val outer = Ui.col(this)
-        outer.setPadding(Ui.dp(this, 28f), Ui.dp(this, 20f), Ui.dp(this, 28f), Ui.dp(this, 16f))
+        outer.setPadding(Ui.dp(this, DwTokens.MARGIN_DP), Ui.dp(this, 24f), Ui.dp(this, DwTokens.MARGIN_DP), Ui.dp(this, 20f))
 
         val header = Ui.row(this)
-        val back = Ui.text(this, "‹", 34f, theme.text, Ui.FONT_LIGHT, Gravity.CENTER).apply {
-            background = Ui.pill(this@BaseActivity, theme.card, theme.cardStroke)
+        val back = Ui.text(this, "‹", 38f, theme.text, Ui.FONT_LIGHT, Gravity.CENTER).apply {
             layoutParams = LinearLayout.LayoutParams(Ui.dp(this@BaseActivity, 52f), Ui.dp(this@BaseActivity, 52f))
+            Ui.pressable(this)
             setOnClickListener { finish() }
             contentDescription = "Back"
         }
         header.addView(back)
         header.addView(Ui.spacer(this, 16f))
         val titles = Ui.col(this)
-        titles.addView(Ui.text(this, title, 26f, theme.text, Ui.FONT_MED))
+        titles.addView(Ui.text(this, title, 34f, theme.text, Ui.FONT_DISPLAY))
         if (subtitle != null) {
-            titles.addView(Ui.text(this, subtitle, 14f, theme.subText))
+            titles.addView(Ui.text(this, subtitle, 15f, theme.subText))
         }
         header.addView(titles)
         outer.addView(header)
@@ -78,24 +83,34 @@ abstract class BaseActivity : Activity() {
 
         val scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
+            // Fading edge + generous bottom inset (v1.4.0 P0): a row
+            // at the viewport edge melts instead of slicing, and the
+            // last row can always scroll fully clear of the frame.
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength(Ui.dp(this@BaseActivity, 18f))
+            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
         }
-        val content = Ui.col(this)
+        val content = Ui.col(this).apply {
+            setPadding(0, 0, 0, Ui.dp(this@BaseActivity, 56f))
+        }
         scroll.addView(content)
         outer.addView(scroll)
         root.addView(outer, FrameLayout.LayoutParams(-1, -1))
+        outer.alpha = 0f
+        outer.animate().alpha(1f).setDuration(DwTokens.MOTION_MS).start()
         return root to content
     }
 
     protected fun sectionTitle(s: String): TextView =
-        Ui.text(this, s.uppercase(), 12f, accent, Ui.FONT_MED, letterSpacing = 0.16f).apply {
-            setPadding(0, Ui.dp(this@BaseActivity, 18f), 0, Ui.dp(this@BaseActivity, 10f))
+        Ui.text(this, s.uppercase(), 12f, theme.subText, Ui.FONT_MED, letterSpacing = 0.20f).apply {
+            setPadding(0, Ui.dp(this@BaseActivity, 14f), 0, Ui.dp(this@BaseActivity, 8f))
         }
 
+    /** Flat open group — no card box (user feedback: cards everywhere
+     *  read cheap; hairlines + negative space instead). */
     protected fun card(): LinearLayout = Ui.col(this).apply {
-        background = Ui.glass(this@BaseActivity, theme)
-        setPadding(Ui.dp(this@BaseActivity, 20f), Ui.dp(this@BaseActivity, 16f),
-            Ui.dp(this@BaseActivity, 20f), Ui.dp(this@BaseActivity, 16f))
+        setPadding(0, Ui.dp(this@BaseActivity, 6f), 0, Ui.dp(this@BaseActivity, 6f))
     }
 
     protected fun toast(msg: String) {

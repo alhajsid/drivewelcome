@@ -175,6 +175,12 @@ class DriveWelcomeApp : Application() {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_USER_PRESENT)
+            // OpenCluster wake behaviour (alhaj): adapter ACL link
+            // coming back / Bluetooth turning on after sleep must
+            // also trigger OBD auto-reconnect — no tap, no restart.
+            addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED)
+            addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_DISCONNECTED)
+            addAction(android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED)
         }
         registerReceiver(object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent?) {
@@ -190,6 +196,18 @@ class DriveWelcomeApp : Application() {
                     Intent.ACTION_USER_PRESENT -> {
                         com.alhajsid.drivewelcome.obd.ObdEngine.onWakeEvent()
                         Greeting.requestGreeting(context, force = false)
+                    }
+                    android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED,
+                    android.bluetooth.BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                        com.alhajsid.drivewelcome.obd.ObdEngine.onWakeEvent()
+                    }
+                    android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED -> {
+                        val state = intent.getIntExtra(
+                            android.bluetooth.BluetoothAdapter.EXTRA_STATE,
+                            android.bluetooth.BluetoothAdapter.STATE_OFF)
+                        if (state == android.bluetooth.BluetoothAdapter.STATE_ON) {
+                            com.alhajsid.drivewelcome.obd.ObdEngine.onWakeEvent()
+                        }
                     }
                 }
             }
